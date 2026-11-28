@@ -182,7 +182,7 @@
           <label for="statement-account" class="form-label">Account</label>
           <select id="statement-account" name="account_id" class="form-select" required>
             {% for account in statement_accounts %}
-            <option value="{{ account.id }}" data-statement-day="{{ account.statement_day }}" data-is-bp="{{ 'true' if account.account_name.lower() == 'bp card' else 'false' }}"{% if statement_form.account_id == account.id | string %} selected{% endif %}>{{ account.account_name }}</option>
+            <option value="{{ account.id }}" data-statement-day="{{ account.statement_day or '' }}" data-is-bp="{{ 'true' if account.account_name.lower() == 'bp card' else 'false' }}"{% if statement_form.account_id == account.id | string %} selected{% endif %}>{{ account.account_name }}</option>
             {% endfor %}
           </select>
         </div>
@@ -578,7 +578,7 @@
       const account = statementAccount.selectedOptions[0];
       const standardDay = Number(account.dataset.statementDay);
       const selectedDay = Number(statementDate.value.split("-")[2]);
-      if (selectedDay !== standardDay) {
+      if (standardDay && selectedDay !== standardDay) {
         if (!window.confirm(`${account.textContent} normally closes on day ${standardDay} of each month. You selected ${statementDate.value}. Save this date anyway (for example, a weekend adjustment)?`)) {
           event.preventDefault();
           return;
@@ -714,7 +714,7 @@
       datasets: individualCards.map((card, index) => ({
         label: card.account_name,
         data: [...card.monthly].reverse().map(month => month.interest),
-        backgroundColor: cardColors[index],
+        backgroundColor: cardColors[index % cardColors.length],
         stack: "interest"
       }))
     },
@@ -729,7 +729,7 @@
         ...individualCards.map((card, index) => ({
           label: card.account_name,
           data: [...card.monthly].reverse().map(month => month.net_change),
-          backgroundColor: cardColors[index],
+          backgroundColor: cardColors[index % cardColors.length],
           stack: "monthly-net"
         })),
         {

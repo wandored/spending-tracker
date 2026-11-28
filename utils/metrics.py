@@ -2,7 +2,7 @@ from dataclasses import dataclass
 from contextlib import closing
 import sqlite3
 
-from utils.monthly_statements import latest_statements
+from utils.monthly_statements import credit_card_accounts, latest_statements
 
 
 @dataclass
@@ -40,14 +40,15 @@ class FinancialReportService:
                 UNION ALL
                 SELECT date(month, '+1 month') FROM months
                 WHERE month < date('now', 'start of month')
-            ), cards(account_name) AS (
-                VALUES ('BP Card'), ('Citi Card'), ('AMEX')
+            ), cards AS (
+                SELECT id AS account_id, account_name FROM accounts
+                WHERE LOWER(TRIM(account_type)) = 'credit'
             ), charges AS (
                 SELECT t.*, a.account_name
                 FROM transactions t
                 JOIN accounts a ON a.id = t.account_id
             ), monthly_activity AS (
-            SELECT cards.account_name, strftime('%Y-%m', months.month) AS month,
+            SELECT cards.account_id, cards.account_name, strftime('%Y-%m', months.month) AS month,
                 ROUND(COALESCE(SUM(CASE WHEN t.category = 'Interest'
                     THEN CASE WHEN t.transaction_type = 'debit' THEN t.amount
                         ELSE -t.amount END ELSE 0 END), 0), 2) AS interest,
@@ -62,11 +63,11 @@ class FinancialReportService:
                     THEN t.amount WHEN t.transaction_type = 'credit'
                     THEN -t.amount ELSE 0 END), 0), 2) AS net_change
             FROM cards CROSS JOIN months
-            LEFT JOIN charges t ON t.account_name = cards.account_name COLLATE NOCASE
+            LEFT JOIN charges t ON t.account_id = cards.account_id
                 AND t.transaction_date >= months.month
                 AND t.transaction_date < date(months.month, '+1 month')
                 AND t.transaction_date <= date('now')
-            GROUP BY cards.account_name, months.month
+            GROUP BY cards.account_id, cards.account_name, months.month
             )
             SELECT * FROM monthly_activity
             ORDER BY month DESC, account_name
@@ -74,9 +75,9 @@ class FinancialReportService:
         )
         cards = []
         fields = ("interest", "fees", "credits", "debits", "net_change")
-        for name in ("BP Card", "Citi Card", "AMEX"):
-            rows = [row for row in monthly if row["account_name"] == name]
-            cards.append({"account_name": name, "monthly": rows})
+        for account in credit_card_accounts(conn):
+            rows = [row for row in monthly if row["account_id"] == account["id"]]
+            cards.append({"account_name": account["account_name"], "monthly": rows})
 
         totals = []
         for month in dict.fromkeys(row["month"] for row in monthly):
@@ -93,6 +94,9 @@ class FinancialReportService:
 
     def _monthly_card_balances(self, conn, months):
         balances = dict.fromkeys(months)
+        card_count = len(credit_card_accounts(conn))
+        if not card_count:
+            return balances
         if not conn.execute("""SELECT 1 FROM sqlite_master
                 WHERE type = 'table' AND name = 'monthly_statements'""").fetchone():
             return balances
@@ -116,12 +120,11 @@ class FinancialReportService:
                             AND t.transaction_date <= ?
                     ), 0) AS balance
                     FROM latest s JOIN accounts a ON a.id = s.account_id
-                    WHERE s.rn = 1 AND a.account_name COLLATE NOCASE
-                        IN ('BP Card', 'Citi Card', 'AMEX')
+                    WHERE s.rn = 1 AND LOWER(TRIM(a.account_type)) = 'credit'
                 )
                 SELECT COUNT(*), ROUND(SUM(balance), 2) FROM card_balances
             """, (cutoff, cutoff)).fetchone()
-            if count == 3:
+            if count == card_count:
                 balances[month] = total
         return balances
 

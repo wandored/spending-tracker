@@ -6,8 +6,17 @@ import hashlib
 import sqlite3
 
 
-CARD_NAMES = ("BP Card", "Citi Card", "AMEX")
 STATEMENT_DAYS = {"amex": 2, "citi card": 21, "bp card": 26}
+
+
+def credit_card_accounts(conn):
+    return [dict(id=row[0], account_name=row[1],
+                 statement_day=STATEMENT_DAYS.get(row[1].casefold()))
+            for row in conn.execute("""
+                SELECT id, account_name FROM accounts
+                WHERE LOWER(TRIM(account_type)) = 'credit'
+                ORDER BY account_name
+            """)]
 
 
 def statement_date_warning(account_name, statement_date):
@@ -15,8 +24,8 @@ def statement_date_warning(account_name, statement_date):
         selected_date = date.fromisoformat(statement_date)
     except (ValueError, TypeError):
         return None  # The save validation reports malformed dates.
-    standard_day = STATEMENT_DAYS[account_name.casefold()]
-    if selected_date.day != standard_day:
+    standard_day = STATEMENT_DAYS.get(account_name.casefold())
+    if standard_day is not None and selected_date.day != standard_day:
         return (f"{account_name} normally closes on day {standard_day} of each month. "
                 f"You selected {statement_date}. Save this date anyway "
                 "(for example, a weekend adjustment)?")
@@ -56,12 +65,7 @@ class MonthlyStatementService:
 
     def get_accounts(self):
         with self._connect() as conn:
-            return [dict(id=row[0], account_name=row[1],
-                         statement_day=STATEMENT_DAYS[row[1].casefold()]) for row in conn.execute(
-                """SELECT id, account_name FROM accounts
-                   WHERE account_name COLLATE NOCASE IN (?, ?, ?)
-                   ORDER BY account_name""", CARD_NAMES,
-            )]
+            return credit_card_accounts(conn)
 
     def get_statement(self, account_id, statement_date):
         with self._connect() as conn:
@@ -85,7 +89,9 @@ class MonthlyStatementService:
                     WHERE statement_date >= ? AND statement_date <= ?
                 """, (today.replace(day=1).isoformat(), today.isoformat()))}
         missing = []
-        for account in sorted(self.get_accounts(), key=lambda account: account["statement_day"]):
+        scheduled_accounts = [account for account in self.get_accounts()
+                              if account["statement_day"] is not None]
+        for account in sorted(scheduled_accounts, key=lambda account: account["statement_day"]):
             if today.day > account["statement_day"] and account["id"] not in entered_accounts:
                 missing.append({
                     **account,
@@ -105,9 +111,10 @@ class MonthlyStatementService:
         balance = money(ending_balance, "Ending balance", allow_negative=True)
         with self._connect() as conn:
             account = conn.execute(
-                "SELECT account_name FROM accounts WHERE id = ?", (account_id,)
+                """SELECT account_name FROM accounts
+                   WHERE id = ? AND LOWER(TRIM(account_type)) = 'credit'""", (account_id,)
             ).fetchone()
-            if not account or account[0].casefold() not in {name.casefold() for name in CARD_NAMES}:
+            if not account:
                 raise ValueError("Select a credit card account.")
             is_bp = account[0].casefold() == "bp card"
             if not is_bp and interest_expense not in (None, ""):
@@ -157,8 +164,8 @@ class MonthlyStatementService:
                 SELECT s.id, a.account_name
                 FROM monthly_statements s JOIN accounts a ON a.id = s.account_id
                 WHERE s.account_id = ? AND s.statement_date = ?
-                    AND a.account_name COLLATE NOCASE IN (?, ?, ?)
-            """, (account_id, statement_date, *CARD_NAMES)).fetchone()
+                    AND LOWER(TRIM(a.account_type)) = 'credit'
+            """, (account_id, statement_date)).fetchone()
             if not statement:
                 raise ValueError("No saved statement for this card and date.")
             if statement[1].casefold() == "bp card":

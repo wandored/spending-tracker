@@ -17,9 +17,10 @@ class MonthlyStatementTests(unittest.TestCase):
         self.path = Path(self.directory.name) / "tracker.db"
         with closing(sqlite3.connect(self.path)) as conn, conn:
             conn.executescript("""
-                CREATE TABLE accounts (id INTEGER PRIMARY KEY, account_name TEXT);
-                INSERT INTO accounts VALUES
+                CREATE TABLE accounts (id INTEGER PRIMARY KEY, account_name TEXT, account_type TEXT DEFAULT 'checking');
+                INSERT INTO accounts (id, account_name) VALUES
                     (1, 'BP Card'), (2, 'Citi Card'), (3, 'AMEX'), (4, 'Checking');
+                UPDATE accounts SET account_type = 'credit' WHERE id IN (1, 2, 3);
                 CREATE TABLE transactions (
                     id INTEGER PRIMARY KEY, account_id INTEGER NOT NULL,
                     transaction_date TEXT NOT NULL, description TEXT NOT NULL,
@@ -56,6 +57,53 @@ class MonthlyStatementTests(unittest.TestCase):
             self.assertIn(f'day {day}', warning)
             self.assertIn('weekend adjustment', warning)
         self.assertIsNone(statement_date_warning('AMEX', 'invalid'))
+
+    def test_new_database_credit_account_is_available_without_code_changes(self):
+        with closing(sqlite3.connect(self.path)) as conn, conn:
+            conn.execute("""INSERT INTO accounts (id, account_name, account_type)
+                            VALUES (5, 'New Card', 'credit')""")
+        accounts = self.service.get_accounts()
+        self.assertEqual(len(accounts), 4)
+        new_card = next(account for account in accounts if account['id'] == 5)
+        self.assertIsNone(new_card['statement_day'])
+        self.assertIsNone(statement_date_warning('New Card', '2020-02-05'))
+        report = FinancialReportService(str(self.path)).get_report_data()
+        new_report = next(card for card in report['credit_cards'] if card['account_name'] == 'New Card')
+        self.assertEqual(len(new_report['monthly']), 12)
+        self.assertTrue(all(month['net_change'] == 0 for month in new_report['monthly']))
+        self.service.save(5, '2020-02-05', '50')
+        self.assertEqual(self.service.get_statement(5, '2020-02-05')['ending_balance'], 50)
+        self.assertNotIn('New Card', [row['account_name'] for row in
+                                     self.service.get_missing_statements(date(2020, 3, 28))])
+        with self.dashboard_client() as client:
+            html = client.get('/').get_data(as_text=True)
+            self.assertIn('value="5" data-statement-day=""', html)
+            self.assertIn('New Card', html)
+        self.service.delete(5, '2020-02-05')
+        self.assertIsNone(self.service.get_statement(5, '2020-02-05'))
+
+    def test_monthly_balance_requires_statements_for_all_database_credit_accounts(self):
+        self.service.save(1, '2020-01-26', '100', '0')
+        self.service.save(2, '2020-01-21', '200')
+        self.service.save(3, '2020-01-02', '300')
+        with closing(sqlite3.connect(self.path)) as conn, conn:
+            conn.execute("""INSERT INTO accounts (id, account_name, account_type)
+                            VALUES (5, 'New Card', 'credit')""")
+            totals = FinancialReportService(str(self.path))._monthly_card_balances(conn, ['2020-02'])
+        self.assertIsNone(totals['2020-02'])
+        self.service.save(5, '2020-02-05', '50')
+        with closing(sqlite3.connect(self.path)) as conn:
+            totals = FinancialReportService(str(self.path))._monthly_card_balances(conn, ['2020-02'])
+        self.assertEqual(totals['2020-02'], 650)
+
+    def test_account_type_controls_card_eligibility_even_for_known_name(self):
+        with closing(sqlite3.connect(self.path)) as conn, conn:
+            conn.execute("UPDATE accounts SET account_type='checking' WHERE id=3")
+        self.assertNotIn('AMEX', [row['account_name'] for row in self.service.get_accounts()])
+        with self.assertRaisesRegex(ValueError, 'Select a credit card account'):
+            self.service.save(3, '2020-02-02', '100')
+        report = FinancialReportService(str(self.path)).get_report_data()
+        self.assertNotIn('AMEX', [row['account_name'] for row in report['credit_cards']])
 
     def test_missing_statements_appear_only_after_standard_day(self):
         for day, expected in (
@@ -129,7 +177,7 @@ class MonthlyStatementTests(unittest.TestCase):
         self.assertEqual(transactions[0]['transaction_type'], 'debit')
         self.assertIsNone(transactions[0]['balance'])
         report = FinancialReportService(str(self.path)).get_report_data()
-        bp = report['credit_cards'][0]
+        bp = next(card for card in report['credit_cards'] if card['account_name'] == 'BP Card')
         self.assertEqual(bp['monthly'][0]['interest'], 15.25)
         self.assertEqual(bp['monthly'][0]['net_change'], 15.25)
         self.assertEqual(bp['statement_balance'], 1200)
@@ -160,7 +208,7 @@ class MonthlyStatementTests(unittest.TestCase):
     def test_current_balances_list_banks_first_and_use_latest_imported_snapshot(self):
         with closing(sqlite3.connect(self.path)) as conn, conn:
             conn.execute("UPDATE accounts SET account_name = 'CapitalOne Checking' WHERE id = 4")
-            conn.execute("INSERT INTO accounts VALUES (5, 'CapitalOne Savings')")
+            conn.execute("INSERT INTO accounts (id, account_name) VALUES (5, 'CapitalOne Savings')")
             conn.executemany("""INSERT INTO transactions
                 (account_id, transaction_date, description, transaction_type, amount, category, balance)
                 VALUES (?, ?, 'Example', 'credit', 10, 'Misc', ?)""", [

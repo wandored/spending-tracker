@@ -13,13 +13,14 @@ class CreditCardReportTests(unittest.TestCase):
         self.conn = sqlite3.connect(":memory:")
         self.addCleanup(self.conn.close)
         self.conn.executescript("""
-            CREATE TABLE accounts (id INTEGER PRIMARY KEY, account_name TEXT);
+            CREATE TABLE accounts (id INTEGER PRIMARY KEY, account_name TEXT, account_type TEXT DEFAULT 'checking');
             CREATE TABLE transactions (
                 id INTEGER PRIMARY KEY, account_id INTEGER, transaction_date TEXT,
                 description TEXT, transaction_type TEXT, amount REAL, category TEXT
             );
-            INSERT INTO accounts VALUES
+            INSERT INTO accounts (id, account_name) VALUES
                 (1, 'BP Card'), (2, 'Citi Card'), (3, 'AMEX'), (4, 'Checking');
+                UPDATE accounts SET account_type = 'credit' WHERE id IN (1, 2, 3);
         """)
         self.today = self.conn.execute("SELECT date('now')").fetchone()[0]
         self.service = FinancialReportService(":memory:")
@@ -101,7 +102,7 @@ class CreditCardReportTests(unittest.TestCase):
             self.assertEqual(len(rows), 12)
             self.assertTrue(all(row["net_change"] == 0 for row in rows))
         self.conn.execute("DELETE FROM accounts WHERE id = 1")
-        self.assertEqual(len(self.report()["BP Card"]), 12)
+        self.assertNotIn("BP Card", self.report())
 
     def test_monthly_balance_is_unknown_without_statement_table(self):
         self.assertTrue(all(row["total_balance"] is None
