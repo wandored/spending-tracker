@@ -126,6 +126,29 @@ categories:
       - Ally
 ```
 
+- Credit cards are loaded from `accounts` where `account_type` is `credit`.
+- Merge the `Interest` and `Fees` rules from
+  [the example](examples/credit_card_categories.yaml) into `config/categories.yaml`.
+  Imports categorize new transactions and synchronize existing categories.
+- Charts show 12 months of interest and debits minus credits, including payments.
+  The balance line uses statements plus later activity; missing starting balances
+  produce gaps. Zero activity does not guarantee a complete import.
+- Sidebar balances list Checking, Savings, then cards. Bank balances use imported
+  running balances; cards add subsequent debits minus credits to their latest
+  statement. Closing-day transactions are already included in that statement.
+- Use **Monthly Statement** to enter or update a card/date. **Delete statement**
+  removes that entry and its manual BP interest after confirmation, preserving imports.
+- BP interest missing from the CSV is entered separately and saved as an `Interest`
+  debit. Ending balances are snapshots, not spending transactions.
+- Standard closing days are AMEX 2, Citi 21, and BP 26. Other dates require confirmation;
+  missing current-month statements trigger reminders after the standard day.
+  Cards without a configured closing day have no date warnings or reminders.
+- Desktop entry: `uv run python monthly_statement.py` (requires Tkinter).
+  Use `YYYY-MM-DD` dates and amounts without currency symbols or commas;
+  negative ending balances represent credit balances.
+- Statements are stored in `monthly_statements`. Local data and configuration stay
+  outside Git; refresh the dashboard after desktop entry.
+
 ---
 
 ### descriptions.yaml

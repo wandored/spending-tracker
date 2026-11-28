@@ -1,0 +1,13 @@
+categories:
+  default: Misc
+  rules:
+    Interest:
+      - interest charge
+    Fees:
+      - late fee
+      - return payment fee
+      - returned payment fee
+      - balance transfer fee
+      - membership fee
+      - annual fee
+      - cash advance fee

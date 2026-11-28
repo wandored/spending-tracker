@@ -10,54 +10,94 @@
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <style>
     :root {
-      --theme-blue: #6096b4;
-      --theme-sky: #93bfcf;
-      --theme-mist: #bdcdd6;
-      --theme-cream: #eee9da;
-      --theme-ink: #243e4d;
-      --status-green: #bdd8c7;
-      --status-yellow: #ead9a6;
-      --status-red: #e4bdb8;
+      --palette-slate: #576a8f;
+      --palette-lavender: #b7bdf7;
+      --palette-cream: #fff8de;
+      --palette-orange: #ff7444;
+      --theme-primary: var(--palette-slate);
+      --theme-accent: var(--palette-orange);
+      --theme-border: var(--palette-lavender);
+      --theme-background: var(--palette-cream);
+      --theme-ink: #26324a;
+      --theme-muted: var(--palette-slate);
+      --chart-blue: var(--palette-slate);
+      --chart-orange: var(--palette-orange);
+      --chart-grid: #576a8f26;
+      --status-green: var(--palette-slate);
+      --status-yellow: var(--palette-lavender);
+      --status-red: var(--palette-orange);
+      --bs-body-color: var(--theme-ink);
+      --bs-body-bg: var(--palette-cream);
+      --bs-secondary-color: var(--theme-muted);
+      --bs-border-color: var(--theme-border);
+      --bs-link-color: var(--theme-primary);
+      --bs-link-hover-color: var(--theme-ink);
     }
     body {
       margin: 0;
-      background: var(--theme-cream);
+      background: var(--theme-background);
       color: var(--theme-ink);
       font-family: system-ui, sans-serif;
       line-height: 1.5;
     }
-    .dashboard {
-      max-width: 1400px;
+    .dashboard-layout {
+      display: grid;
+      grid-template-columns: 290px minmax(0, 1fr);
+      gap: 2rem;
+      max-width: 1740px;
       margin: 0 auto;
       padding: 2rem clamp(1rem, 3vw, 3rem) 3rem;
     }
+    .dashboard { min-width: 0; }
+    .dashboard-sidebar { position: sticky; top: 2rem; align-self: start; display: grid; gap: 1rem; max-height: calc(100vh - 4rem); overflow-y: auto; }
+    .dashboard-sidebar > .card { height: auto; }
+    .sidebar-balances .table { font-size: .85rem; }
+    .sidebar-balances .table th, .sidebar-balances .table td { padding: .65rem .25rem; }
+    .balance-date { display: block; font-size: .75rem; color: var(--theme-muted); }
+    .statement-sidebar .form-control, .statement-sidebar .form-select { background-color: var(--theme-background); color: var(--theme-ink); border-color: var(--theme-border); }
+    .statement-sidebar .form-control:focus, .statement-sidebar .form-select:focus { border-color: var(--theme-primary); box-shadow: 0 0 0 .2rem #b7bdf766; }
+    .statement-sidebar #statement-save { background: var(--theme-ink); color: var(--palette-cream); }
+    .statement-sidebar #statement-save:hover { background: var(--theme-primary); }
+    .statement-sidebar .btn-outline-danger { --bs-btn-color: var(--theme-ink); --bs-btn-border-color: var(--palette-orange); --bs-btn-hover-color: var(--theme-ink); --bs-btn-hover-bg: var(--palette-orange); --bs-btn-hover-border-color: var(--palette-orange); --bs-btn-active-color: var(--theme-ink); --bs-btn-active-bg: var(--palette-orange); --bs-btn-active-border-color: var(--palette-orange); }
+    .form-text { color: var(--theme-muted); }
+    .alert { --bs-alert-color: var(--theme-ink); --bs-alert-link-color: var(--theme-ink); }
+    .alert-success { --bs-alert-bg: var(--palette-lavender); --bs-alert-border-color: var(--palette-slate); }
+    .alert-warning, .alert-danger { --bs-alert-bg: var(--palette-cream); --bs-alert-border-color: var(--palette-orange); border-left-width: 4px; }
     .dashboard-header {
-      border-bottom: 3px solid var(--theme-sky);
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      flex-wrap: wrap;
+      gap: 1rem;
+      border-bottom: 3px solid var(--theme-accent);
       padding-bottom: 1.25rem;
       margin-bottom: 1.75rem;
     }
     h1 { font-size: clamp(1.8rem, 3vw, 2.5rem); font-weight: 700; margin: 0; }
-    .dashboard-header p { margin: .5rem 0 0; color: #496574; }
+    .dashboard-header p { margin: .5rem 0 0; color: var(--theme-muted); }
+    .checking-date { margin-left: auto; text-align: right; }
+    .checking-date time { font-size: 1.15rem; font-weight: 650; }
     .section-title { font-size: 1.15rem; font-weight: 650; margin: 0 0 1rem; }
     .metric-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1rem; }
-    .average-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .dashboard-section { margin-top: 1.75rem; }
     .card {
       height: 100%;
-      background: #faf9f5;
-      border: 1px solid var(--theme-mist);
+      background: var(--palette-cream);
+      color: var(--theme-ink);
+      border: 1px solid var(--theme-border);
       border-radius: 14px;
-      box-shadow: 0 3px 12px rgba(36, 62, 77, .05);
+      box-shadow: 0 3px 12px #576a8f14;
       overflow: hidden;
     }
     .card-body { padding: 1.25rem; }
-    .metric-grid .card { border-top: 4px solid var(--theme-blue); }
-    .average-grid .card { background: #dce8eb; border-top-color: var(--theme-sky); }
+    .metric-grid .card { border-top: 4px solid var(--theme-primary); }
     .card h6 { font-size: .85rem; font-weight: 600; margin: 0 0 .75rem; }
     .card h3 { font-size: clamp(1.35rem, 2vw, 1.85rem); font-weight: 700; margin: 0; font-variant-numeric: tabular-nums; }
     .chart-container { position: relative; height: 360px; }
-    .chart-caption { color: #496574; font-size: .85rem; margin: .5rem 0 1.25rem; }
+    .chart-caption { color: var(--theme-muted); font-size: .85rem; margin: .5rem 0 1.25rem; }
     .table-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
+    .credit-card-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+    .credit-card-grid .chart-container { margin-top: 1rem; }
     .table-grid .card-body { padding: .85rem; }
     .table-grid .card h3 { font-size: 1.15rem; margin-bottom: .75rem; }
     .table-grid .table { font-size: .8rem; }
@@ -66,20 +106,23 @@
     .table {
       --bs-table-bg: transparent;
       --bs-table-color: var(--theme-ink);
-      --bs-table-striped-bg: #93bfcf20;
+      --bs-table-striped-bg: #b7bdf726;
       --bs-table-striped-color: var(--theme-ink);
-      --bs-table-border-color: var(--theme-mist);
+      --bs-table-border-color: var(--theme-border);
       width: 100%;
       margin: 0;
       font-size: .9rem;
     }
-    .table thead { background: var(--theme-mist); }
+    .table thead { background: var(--palette-lavender); }
     .table th, .table td { padding: .8rem; vertical-align: middle; }
     .table th { font-size: .8rem; font-weight: 650; white-space: nowrap; }
     .table td:not(:first-child) { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
     @media (max-width: 1000px) {
+      .dashboard-layout { grid-template-columns: 1fr; }
+      .dashboard-sidebar { position: static; max-height: none; }
       .metric-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .table-grid { grid-template-columns: 1fr; }
+      .credit-card-grid { grid-template-columns: 1fr; }
     }
     @media (max-width: 540px) {
       .metric-grid { grid-template-columns: 1fr; }
@@ -91,7 +134,7 @@
       color: var(--theme-ink);
     }
     .card.positive-balance {
-      background-color: var(--status-green);
+      background-color: var(--palette-lavender);
       color: var(--theme-ink);
     }
   </style>
@@ -99,11 +142,94 @@
 
 <body>
 
+  <div class="dashboard-layout">
+  <aside class="dashboard-sidebar" aria-label="Account balances and monthly statements">
+  <section class="sidebar-balances card" aria-labelledby="account-balances-heading">
+    <div class="card-body">
+      <h2 class="section-title" id="account-balances-heading">Account Balances</h2>
+      <p class="chart-caption">Latest imported bank balances. Card balances are estimated from statements and later transactions.</p>
+      <table class="table">
+        <thead><tr><th scope="col">Account</th><th scope="col" class="text-end">Balance</th></tr></thead>
+        <tbody>
+          {% for account in report.current_account_balances %}
+          <tr>
+            <td>{{ account.account_name }}{% if account.balance_date %}<span class="balance-date">As of {{ account.balance_date }}</span>{% endif %}</td>
+            <td>{% if account.balance is not none %}${{ "{:,.2f}".format(account.balance) }}{% else %}Not available{% endif %}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+  <section class="statement-sidebar card" id="monthly-statement-entry" aria-labelledby="statement-heading">
+    <div class="card-body">
+      <h2 class="section-title" id="statement-heading">Monthly Statement</h2>
+      <p class="chart-caption">Enter a card’s ending balance. Saving the same card and date updates its statement.</p>
+      {% if statement_error %}
+      <div class="alert alert-danger" role="alert">{{ statement_error }}</div>
+      {% endif %}
+      {% if statement_saved %}
+      <div class="alert alert-success" role="status">Statement saved. Balances and charts updated.</div>
+      {% endif %}
+      {% if statement_deleted %}
+      <div class="alert alert-success" role="status">Statement deleted. Balances and charts updated.</div>
+      {% endif %}
+      <form method="post" action="{{ url_for('dashboard', _anchor='monthly-statement-entry') }}" id="statement-form">
+        <input type="hidden" name="statement_token" value="{{ statement_token }}">
+        <input type="hidden" name="delete_confirmed" id="statement-delete-confirmed" value="">
+        <input type="hidden" name="statement_date_confirmed" id="statement-date-confirmed" value="">
+        <div class="mb-3">
+          <label for="statement-account" class="form-label">Account</label>
+          <select id="statement-account" name="account_id" class="form-select" required>
+            {% for account in statement_accounts %}
+            <option value="{{ account.id }}" data-statement-day="{{ account.statement_day or '' }}" data-is-bp="{{ 'true' if account.account_name.lower() == 'bp card' else 'false' }}"{% if statement_form.account_id == account.id | string %} selected{% endif %}>{{ account.account_name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="mb-3">
+          <label for="statement-date" class="form-label">Statement date</label>
+          <input type="date" id="statement-date" name="statement_date" value="{{ statement_form.statement_date }}" max="{{ today }}" class="form-control" required>
+        </div>
+        <div class="mb-3">
+          <label for="statement-balance" class="form-label">Ending balance ($)</label>
+          <input type="number" id="statement-balance" name="ending_balance" value="{{ statement_form.ending_balance }}" step="0.01" min="-999999999.99" max="999999999.99" class="form-control" required aria-describedby="balance-help">
+          <div id="balance-help" class="form-text">Use a negative amount for a credit balance.</div>
+        </div>
+        <div class="mb-3" id="statement-interest-field"{% if not statement_is_bp %} hidden{% endif %}>
+          <label for="statement-interest" class="form-label">Interest expense ($)</label>
+          <input type="number" id="statement-interest" name="interest_expense" value="{{ statement_form.interest_expense }}" step="0.01" min="0" max="999999999.99" class="form-control" required{% if not statement_is_bp %} disabled{% endif %} aria-describedby="interest-help">
+          <div id="interest-help" class="form-text">BP interest missing from the CSV only. Enter 0 if none.</div>
+        </div>
+        <p id="statement-lookup-status" class="form-text" role="status" aria-live="polite"></p>
+        <button class="btn w-100" id="statement-save" name="statement_action" value="save" type="submit"{% if not statement_accounts %} disabled{% endif %}>Save statement</button>
+        <button class="btn btn-outline-danger w-100 mt-2" id="statement-delete" name="statement_action" value="delete" type="submit" formnovalidate hidden disabled>Delete statement</button>
+      </form>
+    </div>
+  </section>
+  </aside>
   <main class="dashboard">
     <header class="dashboard-header">
-      <h1>Spending Dashboard</h1>
-      <p>Your spending, balances, and monthly trends at a glance.</p>
+      <div>
+        <h1>Spending Dashboard</h1>
+        <p>Your spending, balances, and monthly trends at a glance.</p>
+      </div>
+      {% if report.latest_checking_date %}
+      <div class="checking-date">
+        <time datetime="{{ report.latest_checking_date }}">Latest Transaction: {{ latest_transaction_label }}</time>
+      </div>
+      {% endif %}
     </header>
+    {% if missing_statements %}
+    <div class="alert alert-warning" role="status" aria-labelledby="missing-statements-heading">
+      <h2 class="section-title" id="missing-statements-heading">Missing monthly statements</h2>
+      <ul class="mb-2">
+        {% for card in missing_statements %}
+        <li><strong>{{ card.account_name }}</strong>: No statement balance entered for {{ statement_month }}. Standard closing date: {{ card.expected_date }}.</li>
+        {% endfor %}
+      </ul>
+      <a href="#monthly-statement-entry" class="alert-link">Enter a statement in the sidebar.</a>
+    </div>
+    {% endif %}
     <h2 class="section-title">Spending overview</h2>
 
     <div class="metric-grid">
@@ -111,7 +237,7 @@
       <div class="col">
         <div class="card">
           <div class="card-body">
-            <h6>This Week's Spending</h6>
+            <h6>Current Week Spending</h6>
             <h3>
               ${{ "{:,.2f}".format(
               report.summary.current_week_expense
@@ -124,7 +250,7 @@
       <div class="col">
         <div class="card">
           <div class="card-body">
-            <h6>This Month's Spending</h6>
+            <h6>Current Month Spending</h6>
             <h3>
               ${{ "{:,.2f}".format(
               report.summary.current_monthly_expense
@@ -137,7 +263,7 @@
       <div class="col">
         <div class="card">
           <div class="card-body">
-            <h6>This Year's Spending</h6>
+            <h6>Current Year Spending</h6>
             <h3>
               ${{ "{:,.2f}".format(
               report.summary.current_year_expense
@@ -154,35 +280,6 @@
             <h3>
               ${{ "{:,.2f}".format(
               report.summary.last_12_month_expense
-              ) }}
-            </h3>
-          </div>
-        </div>
-      </div>
-
-    </div>
-    <div class="metric-grid average-grid dashboard-section">
-
-      <div class="col">
-        <div class="card">
-          <div class="card-body">
-            <h6>Avg Monthly Income</h6>
-            <h3>
-              ${{ "{:,.2f}".format(
-              report.summary.avg_monthly_income
-              ) }}
-            </h3>
-          </div>
-        </div>
-      </div>
-
-      <div class="col">
-        <div class="card">
-          <div class="card-body">
-            <h6>Avg Monthly Expense</h6>
-            <h3>
-              ${{ "{:,.2f}".format(
-              report.summary.avg_monthly_expense
               ) }}
             </h3>
           </div>
@@ -258,7 +355,7 @@
           <div class="card-body">
 
             <h2 class="section-title">Income vs Expense</h2>
-            <p class="chart-caption">Monthly expenses · Green: more than $500 below rolling average expenses · Yellow: within $500 of rolling average expenses · Red: more than $500 above rolling average expenses · Purple line: average net income · Orange line: average expenses · Each average covers the 12 months ending in that month</p>
+            <p class="chart-caption">Monthly expenses · Slate bars: more than $500 below rolling average expenses · Lavender bars: within $500 of rolling average expenses · Orange bars: more than $500 above rolling average expenses · Slate line: average net income · Orange line: average expenses · Each average covers the 12 months ending in that month</p>
             <div class="chart-container"><canvas id="incomeExpenseChart" role="img" aria-label="Monthly expenses with rolling 12-month average net income and expense lines"></canvas></div>
 
           </div>
@@ -266,6 +363,23 @@
 
       </div>
 
+    </div>
+  </section>
+  <section class="dashboard-section">
+    <h2 class="section-title" id="credit-cards">Credit Cards</h2>
+    <div class="credit-card-grid">
+      <div class="card">
+        <div class="card-body">
+          <h3 class="section-title">Monthly Interest</h3>
+          <div class="chart-container"><canvas id="cardInterestChart" role="img" aria-label="Monthly interest stacked by credit card for the last 12 months"></canvas></div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-body">
+          <h3 class="section-title">Monthly Card Balance Changes</h3>
+          <div class="chart-container"><canvas id="cardActivityChart" role="img" aria-label="Monthly debits minus credits stacked by credit card with a combined month-end credit card balance line"></canvas></div>
+        </div>
+      </div>
     </div>
   </section>
   <section class="dashboard-section">
@@ -385,8 +499,98 @@
     </div>
   </section>
   </main>
+  </div>
 
 <script>
+
+  const statementAccount = document.getElementById("statement-account");
+  const statementDate = document.getElementById("statement-date");
+  const statementBalance = document.getElementById("statement-balance");
+  const statementInterest = document.getElementById("statement-interest");
+  const statementSave = document.getElementById("statement-save");
+  const statementDelete = document.getElementById("statement-delete");
+  const statementLookupStatus = document.getElementById("statement-lookup-status");
+  let statementLookupVersion = 0;
+
+  function showStatementInterest() {
+    const isBP = statementAccount.selectedOptions[0]?.dataset.isBp === "true";
+    document.getElementById("statement-interest-field").hidden = !isBP;
+    statementInterest.disabled = !isBP;
+  }
+
+  async function loadStatement() {
+    showStatementInterest();
+    const version = ++statementLookupVersion;
+    statementDelete.hidden = true;
+    statementDelete.disabled = true;
+    statementBalance.value = "";
+    statementInterest.value = "0.00";
+    if (!statementAccount.value || !statementDate.value || !statementDate.validity.valid) {
+      statementSave.disabled = true;
+      return;
+    }
+    statementSave.disabled = true;
+    statementBalance.disabled = true;
+    statementInterest.disabled = true;
+    statementLookupStatus.textContent = "Checking for an existing statement…";
+    try {
+      const query = new URLSearchParams({ account_id: statementAccount.value, statement_date: statementDate.value });
+      const response = await fetch({{ url_for('monthly_statement') | tojson }} + "?" + query, { cache: "no-store" });
+      if (!response.ok) throw new Error("Unable to load statement");
+      const statement = await response.json();
+      if (version !== statementLookupVersion) return;
+      if (statement) {
+        statementBalance.value = Number(statement.ending_balance).toFixed(2);
+        statementInterest.value = Number(statement.interest_expense || 0).toFixed(2);
+      }
+      statementLookupStatus.textContent = statement ? "Existing statement loaded. Saving updates this entry." : "New statement.";
+      statementSave.disabled = false;
+      statementDelete.hidden = !statement;
+      statementDelete.disabled = !statement;
+    } catch (error) {
+      if (version !== statementLookupVersion) return;
+      statementLookupStatus.textContent = "Could not load this statement. Select the account or date again to retry.";
+    } finally {
+      if (version === statementLookupVersion) {
+        statementBalance.disabled = false;
+        showStatementInterest();
+      }
+    }
+  }
+
+  statementAccount.addEventListener("change", loadStatement);
+  statementDate.addEventListener("change", loadStatement);
+  document.getElementById("statement-form").addEventListener("submit", event => {
+    const confirmed = document.getElementById("statement-delete-confirmed");
+    const dateConfirmed = document.getElementById("statement-date-confirmed");
+    confirmed.value = "";
+    dateConfirmed.value = "";
+    if (event.submitter === statementDelete) {
+      const cardName = statementAccount.selectedOptions[0].textContent;
+      const interestNotice = statementAccount.selectedOptions[0].dataset.isBp === "true"
+        ? " Its manually entered interest charge will also be removed." : "";
+      if (!window.confirm(`Delete the ${cardName} statement dated ${statementDate.value}?${interestNotice}`)) {
+        event.preventDefault();
+        return;
+      }
+      confirmed.value = "1";
+    } else {
+      const account = statementAccount.selectedOptions[0];
+      const standardDay = Number(account.dataset.statementDay);
+      const selectedDay = Number(statementDate.value.split("-")[2]);
+      if (standardDay && selectedDay !== standardDay) {
+        if (!window.confirm(`${account.textContent} normally closes on day ${standardDay} of each month. You selected ${statementDate.value}. Save this date anyway (for example, a weekend adjustment)?`)) {
+          event.preventDefault();
+          return;
+        }
+        dateConfirmed.value = "1";
+      }
+    }
+  });
+  showStatementInterest();
+  {% if not statement_error %}
+  loadStatement();
+  {% endif %}
 
   const monthlyTrend = {{report.monthly_trend | tojson }};
 
@@ -396,6 +600,10 @@
   const averageNetIncome = monthlyTrend.map(x => x.average_net_income);
   const averageMonthlyExpense = monthlyTrend.map(x => x.average_monthly_expense);
   const theme = getComputedStyle(document.documentElement);
+  const themeColor = name => theme.getPropertyValue(name).trim();
+  const chartInk = themeColor("--theme-ink");
+  const chartMuted = themeColor("--theme-muted");
+  const chartGrid = themeColor("--chart-grid");
   const expenseGreen = theme.getPropertyValue("--status-green").trim();
   const expenseYellow = theme.getPropertyValue("--status-yellow").trim();
   const expenseRed = theme.getPropertyValue("--status-red").trim();
@@ -424,7 +632,8 @@
         {
           type: "line",
           label: "Rolling 12-Month Average Net Income",
-          borderColor: "#8064a2",
+          borderColor: themeColor("--chart-blue"),
+          backgroundColor: themeColor("--chart-blue"),
           data: averageNetIncome,
           pointRadius: 0,
           borderWidth: 3,
@@ -433,7 +642,8 @@
         {
           type: "line",
           label: "Rolling 12-Month Average Expenses",
-          borderColor: "#b86e28",
+          borderColor: themeColor("--chart-orange"),
+          backgroundColor: themeColor("--chart-orange"),
           data: averageMonthlyExpense,
           pointRadius: 0,
           borderWidth: 3,
@@ -446,8 +656,8 @@
       responsive: true,
       maintainAspectRatio: false,
       plugins: {
-        legend: { position: "bottom", labels: { color: "#243e4d", padding: 20 } },
-        tooltip: { backgroundColor: "#243e4d", padding: 12, cornerRadius: 8 }
+        legend: { position: "bottom", labels: { color: chartInk, padding: 20 } },
+        tooltip: { backgroundColor: chartInk, titleColor: themeColor("--palette-cream"), bodyColor: themeColor("--palette-cream"), padding: 12, cornerRadius: 8 }
       },
 
       interaction: {
@@ -456,14 +666,87 @@
       },
 
       scales: {
-        x: { grid: { display: false }, ticks: { color: "#496574" } },
+        x: { grid: { display: false }, ticks: { color: chartMuted } },
         y: {
           beginAtZero: true,
-          grid: { color: "#bdcdd660" },
-          ticks: { color: "#496574", callback: value => "$" + value.toLocaleString() }
+          grid: { color: chartGrid },
+          ticks: { color: chartMuted, callback: value => "$" + value.toLocaleString() }
         }
       }
     }
+  });
+
+  const cardReports = {{ report.credit_cards | tojson }};
+  const individualCards = cardReports.filter(card => card.account_name !== "All Cards");
+  const cardTotals = [...cardReports.find(card => card.account_name === "All Cards").monthly].reverse();
+  const cardMonths = cardTotals.map(month => month.month);
+  const cardColors = [themeColor("--theme-primary"), themeColor("--chart-orange"), themeColor("--palette-lavender")];
+  const creditCardOptions = () => ({
+    responsive: true,
+    maintainAspectRatio: false,
+    interaction: { mode: "index", intersect: false },
+    plugins: {
+      legend: { position: "bottom", labels: { color: chartInk, padding: 16 } },
+      tooltip: {
+        backgroundColor: chartInk,
+        titleColor: themeColor("--palette-cream"),
+        bodyColor: themeColor("--palette-cream"),
+        callbacks: {
+          label: context => `${context.dataset.label}: ${context.parsed.y.toLocaleString("en-US", { style: "currency", currency: "USD" })}`
+        }
+      }
+    },
+    scales: {
+      x: { stacked: true, grid: { display: false }, ticks: { color: chartMuted } },
+      y: {
+        stacked: true,
+        beginAtZero: true,
+        grid: { color: chartGrid },
+        ticks: { color: chartMuted, callback: value => "$" + value.toLocaleString() }
+      }
+    }
+  });
+
+  new Chart(document.getElementById("cardInterestChart"), {
+    type: "bar",
+    data: {
+      labels: cardMonths,
+      datasets: individualCards.map((card, index) => ({
+        label: card.account_name,
+        data: [...card.monthly].reverse().map(month => month.interest),
+        backgroundColor: cardColors[index % cardColors.length],
+        stack: "interest"
+      }))
+    },
+    options: creditCardOptions()
+  });
+
+  new Chart(document.getElementById("cardActivityChart"), {
+    type: "bar",
+    data: {
+      labels: cardMonths,
+      datasets: [
+        ...individualCards.map((card, index) => ({
+          label: card.account_name,
+          data: [...card.monthly].reverse().map(month => month.net_change),
+          backgroundColor: cardColors[index % cardColors.length],
+          stack: "monthly-net"
+        })),
+        {
+          type: "line",
+          label: "Total Credit Card Balance",
+          data: cardTotals.map(month => month.total_balance),
+          spanGaps: false,
+          borderColor: chartInk,
+          backgroundColor: chartInk,
+          borderWidth: 3,
+          pointRadius: 2,
+          stack: "net",
+          order: -1
+        }
+      ]
+    },
+    options: creditCardOptions()
   });
 
 </script>

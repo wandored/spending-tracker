@@ -1,5 +1,8 @@
 from dataclasses import dataclass
+from contextlib import closing
 import sqlite3
+
+from utils.monthly_statements import credit_card_accounts, latest_statements
 
 
 @dataclass
@@ -28,9 +31,123 @@ class FinancialReportService:
         result = conn.execute(sql).fetchone()[0]
         return round(result or 0, 2)
 
+    def _credit_card_report(self, conn):
+        monthly = self._query(
+            conn,
+            """
+            WITH RECURSIVE months(month) AS (
+                SELECT date('now', 'start of month', '-11 months')
+                UNION ALL
+                SELECT date(month, '+1 month') FROM months
+                WHERE month < date('now', 'start of month')
+            ), cards AS (
+                SELECT id AS account_id, account_name FROM accounts
+                WHERE LOWER(TRIM(account_type)) = 'credit'
+            ), charges AS (
+                SELECT t.*, a.account_name
+                FROM transactions t
+                JOIN accounts a ON a.id = t.account_id
+            ), monthly_activity AS (
+            SELECT cards.account_id, cards.account_name, strftime('%Y-%m', months.month) AS month,
+                ROUND(COALESCE(SUM(CASE WHEN t.category = 'Interest'
+                    THEN CASE WHEN t.transaction_type = 'debit' THEN t.amount
+                        ELSE -t.amount END ELSE 0 END), 0), 2) AS interest,
+                ROUND(COALESCE(SUM(CASE WHEN t.category = 'Fees'
+                    THEN CASE WHEN t.transaction_type = 'debit' THEN t.amount
+                        ELSE -t.amount END ELSE 0 END), 0), 2) AS fees,
+                ROUND(COALESCE(SUM(CASE WHEN t.transaction_type = 'credit'
+                    THEN t.amount ELSE 0 END), 0), 2) AS credits,
+                ROUND(COALESCE(SUM(CASE WHEN t.transaction_type = 'debit'
+                    THEN t.amount ELSE 0 END), 0), 2) AS debits,
+                ROUND(COALESCE(SUM(CASE WHEN t.transaction_type = 'debit'
+                    THEN t.amount WHEN t.transaction_type = 'credit'
+                    THEN -t.amount ELSE 0 END), 0), 2) AS net_change
+            FROM cards CROSS JOIN months
+            LEFT JOIN charges t ON t.account_id = cards.account_id
+                AND t.transaction_date >= months.month
+                AND t.transaction_date < date(months.month, '+1 month')
+                AND t.transaction_date <= date('now')
+            GROUP BY cards.account_id, cards.account_name, months.month
+            )
+            SELECT * FROM monthly_activity
+            ORDER BY month DESC, account_name
+            """,
+        )
+        cards = []
+        fields = ("interest", "fees", "credits", "debits", "net_change")
+        for account in credit_card_accounts(conn):
+            rows = [row for row in monthly if row["account_id"] == account["id"]]
+            cards.append({"account_name": account["account_name"], "monthly": rows})
+
+        totals = []
+        for month in dict.fromkeys(row["month"] for row in monthly):
+            rows = [row for row in monthly if row["month"] == month]
+            totals.append({
+                "month": month,
+                **{field: round(sum(row[field] for row in rows), 2) for field in fields},
+            })
+        monthly_balances = self._monthly_card_balances(conn, [row["month"] for row in totals])
+        for row in totals:
+            row["total_balance"] = monthly_balances[row["month"]]
+        cards.append({"account_name": "All Cards", "monthly": totals})
+        return cards
+
+    def _monthly_card_balances(self, conn, months):
+        balances = dict.fromkeys(months)
+        card_count = len(credit_card_accounts(conn))
+        if not card_count:
+            return balances
+        if not conn.execute("""SELECT 1 FROM sqlite_master
+                WHERE type = 'table' AND name = 'monthly_statements'""").fetchone():
+            return balances
+        for month in months:
+            cutoff = conn.execute("""SELECT MIN(
+                date(? || '-01', '+1 month', '-1 day'), date('now'))""", (month,)).fetchone()[0]
+            count, total = conn.execute("""
+                WITH latest AS (
+                    SELECT s.*, ROW_NUMBER() OVER (
+                        PARTITION BY s.account_id ORDER BY s.statement_date DESC
+                    ) AS rn
+                    FROM monthly_statements s
+                    WHERE s.statement_date <= ?
+                ), card_balances AS (
+                    SELECT s.ending_balance + COALESCE((
+                        SELECT SUM(CASE WHEN t.transaction_type = 'debit' THEN t.amount
+                            WHEN t.transaction_type = 'credit' THEN -t.amount ELSE 0 END)
+                        FROM transactions t
+                        WHERE t.account_id = s.account_id
+                            AND t.transaction_date > s.statement_date
+                            AND t.transaction_date <= ?
+                    ), 0) AS balance
+                    FROM latest s JOIN accounts a ON a.id = s.account_id
+                    WHERE s.rn = 1 AND LOWER(TRIM(a.account_type)) = 'credit'
+                )
+                SELECT COUNT(*), ROUND(SUM(balance), 2) FROM card_balances
+            """, (cutoff, cutoff)).fetchone()
+            if count == card_count:
+                balances[month] = total
+        return balances
+
     def get_report_data(self):
 
-        with sqlite3.connect(self.db_path) as conn:
+        with closing(sqlite3.connect(self.db_path)) as conn:
+            credit_cards = self._credit_card_report(conn)
+            statements = latest_statements(conn)
+            for card in credit_cards[:-1]:
+                statement = next((row for row in statements
+                                  if row["account_name"].casefold() == card["account_name"].casefold()), None)
+                card["statement_balance"] = statement["ending_balance"] if statement else None
+                card["statement_date"] = statement["statement_date"] if statement else None
+            latest_checking_date = conn.execute(
+                """
+                SELECT MAX(t.transaction_date)
+                FROM transactions t
+                JOIN accounts a ON a.id = t.account_id
+                WHERE a.account_name COLLATE NOCASE IN (?, ?)
+                """,
+                ("CapitalOne Checking", "Capital One Checking"),
+            ).fetchone()[0]
+
             # -------------------------
             # Summary Metrics
             # -------------------------
@@ -246,6 +363,7 @@ class FinancialReportService:
                 """
                 WITH latest_balance AS (
                     SELECT
+                        t.account_id,
                         a.account_name,
                         t.balance,
                         t.transaction_date,
@@ -257,8 +375,10 @@ class FinancialReportService:
                     JOIN accounts a
                         ON a.id = t.account_id
                     WHERE t.balance IS NOT NULL
+                        AND t.transaction_date <= date('now')
                 )
                 SELECT
+                    account_id,
                     account_name,
                     balance,
                     transaction_date
@@ -266,6 +386,10 @@ class FinancialReportService:
                 WHERE rn = 1
                 ORDER BY account_name
                 """,
+            )
+
+            current_account_balances = self._current_account_balances(
+                conn, statements, account_balances
             )
 
             # -------------------------
@@ -344,6 +468,9 @@ class FinancialReportService:
             )
 
         return {
+            "current_account_balances": current_account_balances,
+            "credit_cards": credit_cards,
+            "latest_checking_date": latest_checking_date,
             "summary": summary,
             "account_balances": account_balances,
             "monthly_trend": monthly_trend,
@@ -351,3 +478,41 @@ class FinancialReportService:
             "top_accounts": top_accounts,
             "top_categories": top_categories,
         }
+
+    def _current_account_balances(self, conn, statements, imported_balances):
+        statements_by_account = {row["account_id"]: row for row in statements}
+        imported_by_account = {row["account_id"]: row for row in imported_balances}
+        accounts = self._query(conn, "SELECT id, account_name FROM accounts")
+        balances = []
+        for account in accounts:
+            statement = statements_by_account.get(account["id"])
+            imported = imported_by_account.get(account["id"])
+            balance = None
+            balance_date = None
+            if statement:
+                activity = conn.execute("""
+                    SELECT COALESCE(SUM(CASE
+                        WHEN transaction_type = 'debit' THEN amount
+                        WHEN transaction_type = 'credit' THEN -amount
+                        ELSE 0 END), 0), MAX(transaction_date)
+                    FROM transactions
+                    WHERE account_id = ? AND transaction_date > ?
+                        AND transaction_date <= date('now')
+                """, (account["id"], statement["statement_date"])).fetchone()
+                balance = round(statement["ending_balance"] + activity[0], 2)
+                balance_date = activity[1] or statement["statement_date"]
+            elif imported:
+                balance = imported["balance"]
+                balance_date = imported["transaction_date"]
+            balances.append({
+                "account_name": account["account_name"],
+                "balance": balance,
+                "balance_date": balance_date,
+            })
+
+        def account_order(account):
+            name = account["account_name"].casefold().replace(" ", "")
+            rank = {"capitalonechecking": 0, "capitalonesavings": 1}.get(name, 2)
+            return rank, account["account_name"].casefold()
+
+        return sorted(balances, key=account_order)
