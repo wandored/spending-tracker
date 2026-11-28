@@ -126,6 +126,67 @@ categories:
       - Ally
 ```
 
+For credit card reporting, merge the `Interest` and `Fees` rules from
+[`examples/credit_card_categories.yaml`](examples/credit_card_categories.yaml)
+into the existing `categories.rules` mapping in `config/categories.yaml`.
+Keep these specific rules before broader matching rules. The importer applies
+the rules to new transactions and synchronizes existing categories when run.
+Local configuration under `config/` is excluded from Git.
+
+The dashboard shows the last 12 calendar months of interest and monthly debits
+minus credits stacked by card for BP Card, Citi Card, and AMEX, in two charts
+displayed side by side on larger screens. The activity chart's line shows the
+combined credit card balance at each month-end, or through today for the current
+month. It uses each card's latest statement on or before that date plus subsequent
+debits minus credits. Months missing a starting statement for any card show a gap.
+Payments categorized as transfers count toward card credits.
+Interest and fee refunds reduce their respective totals. Zero activity means
+no transactions were imported for that month, and does not confirm that a
+statement was fully imported. The card CSV importers do not supply balances;
+an amount owed requires a statement or starting balance plus subsequent activity.
+
+Use the **Monthly Statement** sidebar on the dashboard to select a card,
+statement date, and ending balance. Selecting an existing card/date loads its
+saved values. BP Card also shows an interest expense field. Save to update the
+database and refresh the dashboard. On smaller screens, the form appears above
+the dashboard.
+
+Standard statement dates are AMEX on the 2nd, Citi Card on the 21st, and BP Card
+on the 26th. Saving a different date prompts for confirmation in the dashboard
+and desktop popup, allowing weekend adjustments without changing the date.
+After a card's standard closing day has passed, the dashboard shows a notice
+if no statement has been entered for that card in the current calendar month.
+Any statement dated within the month counts, including weekend adjustments and
+zero balances. The notice clears when the statement is saved and returns if
+that month's only statement is deleted.
+
+The sidebar's **Account Balances** card lists CapitalOne Checking, CapitalOne
+Savings, then the credit cards. Bank balances come from the latest imported
+running balance. Each estimated credit card balance starts with its most recent
+statement ending balance and adds debits minus credits dated after the statement
+through today, including payments and transfers. Transactions on the statement
+date are treated as included in that ending balance. Each balance shows its
+latest activity date; accounts without a starting balance show **Not available**.
+
+To remove an incorrect entry, select its card and statement date in the sidebar.
+Once the saved statement loads, click **Delete statement** and confirm.
+Deletion removes that statement and any BP interest manually entered with it;
+CSV-imported transactions are preserved. You can also correct the values and
+save again instead of deleting the statement.
+
+Alternatively, run `uv run python monthly_statement.py` on your desktop to open the monthly
+statement popup (Python's Tkinter support is required). Select a card, enter
+the statement date as `YYYY-MM-DD` and ending balance, then save. Negative
+ending balances represent a credit on the account. For BP Card, also enter
+interest expense, or zero if none was charged. Enter amounts without `$` or commas.
+
+Statements are saved in a separate `monthly_statements` table. Saving the same
+card and date updates the statement. BP interest is saved as a debit in the
+`Interest` category, updating the existing manual charge on repeated saves.
+Use this field only for interest missing from the CSV to avoid counting it twice.
+Ending balances are snapshots and do not create spending transactions.
+Refresh the dashboard to see the latest statement balances and updated charts.
+
 ---
 
 ### descriptions.yaml
